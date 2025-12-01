@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartEnv Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* ==== GLOBAL ==== */
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top, #111 0%, #000 100%);
+      font-family: "Segoe UI", sans-serif;
+      color: #eaeaea;
+      overflow-x: hidden;
+    }
+
+    header {
+      padding: 25px;
+      text-align: center;
+      font-size: 34px;
+      font-weight: 900;
+      color: #ffd447;
+      letter-spacing: 3px;
+      text-shadow: 0 0 15px rgba(255, 212, 70, 0.8);
+      background: rgba(20, 20, 20, 0.6);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 212, 70, 0.15);
+      box-shadow: 0 0 25px #000;
+    }
+
+    .container {
+      width: 92%;
+      margin: auto;
+      padding-top: 35px;
+    }
+
+    /* ==== GRID ==== */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 30px;
+    }
+
+    /* ==== GLASS CARDS ==== */
+    .card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 212, 70, 0.15);
+      border-radius: 20px;
+      padding: 28px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 0 30px rgba(255, 212, 70, 0.08),
+                  inset 0 0 20px rgba(255, 212, 70, 0.05);
+      transition: 0.35s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      height: 160%;
+      width: 40%;
+      left: -30%;
+      top: -30%;
+      transform: rotate(25deg);
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 212, 70, 0.15),
+        transparent
+      );
+      transition: 1s;
+    }
+
+    .card:hover::before {
+      left: 130%;
+    }
+
+    .card:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 0 30px rgba(255, 212, 70, 0.3);
+    }
+
+    .label {
+      font-size: 16px;
+      opacity: 0.85;
+      letter-spacing: 1px;
+    }
+
+    .value {
+      font-size: 40px;
+      font-weight: 800;
+      margin-top: 8px;
+      color: #ffd447;
+      text-shadow: 0 0 12px rgba(255, 212, 70, 0.5);
+    }
+
+    /* ==== SECTION TITLES ==== */
+    .section-title {
+      color: #ffd447;
+      font-size: 28px;
+      font-weight: 800;
+      margin-top: 50px;
+      text-shadow: 0 0 10px rgba(255,212,70,0.6);
+    }
+
+    /* ==== GRAPHS ==== */
+    canvas {
+      margin-top: 25px;
+      padding: 20px;
+      background: rgba(20, 20, 20, 0.7);
+      border-radius: 20px;
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 212, 70, 0.12);
+    }
+
+    /* Smooth fade-in */
+    .fade-in {
+      animation: fade 1s ease;
+    }
+
+    @keyframes fade {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+
+<body>
+  <header>SMARTENV MONITORING</header>
+
+  <div class="container fade-in">
+
+    <div class="grid">
+      <div class="card"><div class="label">Temperature</div><div id="temp" class="value">-- °C</div></div>
+      <div class="card"><div class="label">Humidity</div><div id="hum" class="value">-- %</div></div>
+      <div class="card"><div class="label">VOC Index</div><div id="voc" class="value">--</div></div>
+      <div class="card"><div class="label">Acceleration X</div><div id="acc" class="value">--</div></div>
+      <div class="card"><div class="label">Gyroscope X</div><div id="gyro" class="value">--</div></div>
+    </div>
+
+    <h2 class="section-title">Live Temperature</h2>
+    <canvas id="tempChart" height="100"></canvas>
+
+    <h2 class="section-title">Live VOC</h2>
+    <canvas id="vocChart" height="100"></canvas>
+  </div>
+
+  <script>
+    const FIREBASE_URL =
+      "https://technology-sensors-default-rtdb.firebaseio.com/SmartEnv.json";
+
+    let labels = [];
+    let tempData = [];
+    let vocData = [];
+
+    /* === JSONP FETCH (no CORS needed) === */
+    function jsonpFetch() {
+      const script = document.createElement("script");
+      script.src = FIREBASE_URL + "?callback=updateData&_=" + Date.now();
+      document.body.appendChild(script);
+      setTimeout(() => script.remove(), 3000);
+    }
+
+    /* === DATA PROCESS === */
+    function updateData(data) {
+      if (!data) return;
+
+      document.getElementById("temp").textContent = data.temp.toFixed(2) + " °C";
+      document.getElementById("hum").textContent = data.hum.toFixed(2) + " %";
+      document.getElementById("voc").textContent = data.voc;
+      document.getElementById("acc").textContent = data.accX.toFixed(2);
+      document.getElementById("gyro").textContent = data.gyroX.toFixed(2);
+
+      const t = new Date().toLocaleTimeString();
+
+      labels.push(t);
+      tempData.push(data.temp);
+      vocData.push(data.voc);
+
+      if (labels.length > 25) {
+        labels.shift();
+        tempData.shift();
+        vocData.shift();
+      }
+
+      tempChart.update();
+      vocChart.update();
+    }
+
+    /* === CHARTS === */
+    const tempChart = new Chart(document.getElementById("tempChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "Temperature (°C)",
+          data: tempData,
+          borderColor: "#ffd447",
+          borderWidth: 4,
+          tension: 0.35,
+          pointRadius: 4,
+          pointBackgroundColor: "#ffd447"
+        }]
+      }
+    });
+
+    const vocChart = new Chart(document.getElementById("vocChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "VOC Index",
+          data: vocData,
+          borderColor: "#4dd5ff",
+          borderWidth: 4,
+          tension: 0.35,
+          pointRadius: 4,
+          pointBackgroundColor: "#4dd5ff"
+        }]
+      }
+    });
+
+    /* === AUTO REFRESH === */
+    setInterval(jsonpFetch, 1500);
+  </script>
+</body>
+</html>
